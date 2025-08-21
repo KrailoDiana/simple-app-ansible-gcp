@@ -1,0 +1,106 @@
+  - name: Set up networking
+    hosts: localhost
+    tasks:
+      - name: Allow HTTP Traffic
+        gcp_compute_firewall:
+          name: allow-traffic-5000
+          network:
+            name: default
+          allowed:
+            - ip_protocol: tcp
+              ports:
+                - '5000'
+          direction: INGRESS
+          source_ranges:
+            - '0.0.0.0/0'
+          project: '{{ gcp_project }}'
+          auth_kind: '{{ gcp_cred_kind }}'
+          service_account_file: '{{ gcp_cred_file }}'
+          state: present
+
+      - name: Create instance group
+        google.cloud.gcp_compute_instance_group:
+          name: web-group-ansible
+          zone: '{{ zone }}'
+          project: '{{ gcp_project }}'
+          auth_kind: '{{ gcp_cred_kind }}'
+          service_account_file: '{{ gcp_cred_file }}'
+          state: present
+
+      - name: Add instances to unmanaged instance group
+        shell: |
+          gcloud auth activate-service-account --key-file '{{ gcp_cred_file }}'
+          gcloud compute instance-groups unmanaged add-instances web-group-ansible \
+            --instances web-server-1,web-server-2 \
+            --zone '{{ zone }}' \
+            --project '{{ gcp_project }}'
+        delegate_to: localhost
+
+      - name: Create proxy-only subnet for Load Balancer
+        shell: |
+          gcloud auth activate-service-account --key-file '{{ gcp_cred_file }}'
+          gcloud compute networks subnets create ansible-proxy \
+          --project='{{ gcp_project }}' \
+          --region='{{ region }}' \
+          --network=default \
+          --range='{{ proxy-ip }}' \
+          --purpose=REGIONAL_MANAGED_PROXY \
+          --role=ACTIVE || true
+
+      - name: Create health check
+        google.cloud.gcp_compute_region_health_check:
+          name: web-health-check
+          type: TCP
+          check_interval_sec: 10
+          timeout_sec: 5
+          healthy_threshold: 2
+          unhealthy_threshold: 2
+          tcp_health_check:
+            port: 5000
+          project: "{{ gcp_project }}"
+          region: '{{ region }}'
+          auth_kind: "{{ gcp_cred_kind }}"
+          service_account_file: "{{ gcp_cred_file }}"
+          state: present
+
+      - name: Ensure old backend service is absent
+        gcp_compute_region_backend_service:
+          name: web-object
+          project: '{{ gcp_project }}'
+          region: '{{ region }}'
+          auth_kind: '{{ gcp_cred_kind }}'
+          service_account_file: '{{ gcp_cred_file }}'
+          state: absent
+        ignore_errors: yes
+
+      - name: Create a backend service 
+        gcp_compute_region_backend_service:
+          name: web-object
+          backends:
+            - group: 'projects/{{ gcp_project }}/zones/{{ zone }}/instanceGroups/web-group-ansible'
+          health_checks:
+            - 'projects/{{ gcp_project }}/regions/{{ region }}/healthChecks/web-health-check'
+          load_balancing_scheme: EXTERNAL
+          project: "{{ gcp_project }}"
+          region: '{{ region }}'
+          auth_kind: "{{ gcp_cred_kind }}"
+          service_account_file: "{{ gcp_cred_file }}"
+          protocol: TCP
+          state: present
+        register: backendservice
+
+      - name: Create global forwarding rule
+        gcp_compute_forwarding_rule:
+          name: web-tcp-forwarding-rule
+          backend_service:
+            selfLink: 'projects/{{ gcp_project }}/regions/{{ region }}/backendServices/web-object'
+          ip_protocol: TCP
+          region: '{{ region }}'
+          load_balancing_scheme: EXTERNAL
+          port_range: 5000
+          network_tier: STANDARD
+          project: "{{ gcp_project }}"
+          auth_kind: "{{ gcp_cred_kind }}"
+          service_account_file: "{{ gcp_cred_file }}"
+          state: present
+

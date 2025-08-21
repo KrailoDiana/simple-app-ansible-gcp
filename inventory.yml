@@ -1,0 +1,7 @@
+db-server ansible_host=
+web-server-1 ansible_host= ansible_python_interpreter=/usr/bin/python3
+web-server-2 ansible_host= ansible_python_interpreter=/usr/bin/python3
+
+[web-servers]
+web-server-1
+web-server-2

@@ -1,0 +1,19 @@
+  - name: Install and configure database
+    hosts: db-server
+    become: yes
+    become_method: sudo
+    roles:
+      - python
+      - database
+      - iptables
+
+
+  - name: Install and configure web-servers
+    hosts: web-servers #group
+    become: yes
+    become_method: sudo
+    roles:
+      - python
+      - iptables
+      - venv
+      - flask

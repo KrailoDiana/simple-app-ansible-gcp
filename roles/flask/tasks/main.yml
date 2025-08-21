@@ -1,0 +1,29 @@
+#SPDX-License-Identifier: MIT-0
+---
+  - name: "Install packaging library"
+    command:
+      cmd: "{{ app_venv_path }}/bin/pip install packaging"
+
+  - name: "Install Python packages into the virtual environment"
+    pip: name={{ item }} virtualenv="{{ app_venv_path }}"
+    with_items:
+      - mysqlclient
+      - cryptography
+      - flask
+      - flask-mysql
+
+  - name: Download source code
+    copy:
+      src: /home/di/ansible-project/app.py
+      dest: /opt/app.py
+
+  - name: Start Web Server
+    debug:
+      msg: MYSQL_DATABASE_HOST={{ db_address }} FLASK_APP=/opt/app.py flask run --host=0.0.0.0 --port=5000 &
+
+  - name: Start Web Server
+    shell: |
+      source '{{ app_venv_path }}/bin/activate'
+      MYSQL_DATABASE_HOST={{ db_address }} FLASK_APP=/opt/app.py flask run --host=0.0.0.0 --port=5000 &
+    args:
+      executable: /bin/bash

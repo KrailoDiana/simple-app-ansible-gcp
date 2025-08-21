@@ -1,0 +1,6 @@
+#SPDX-License-Identifier: MIT-0
+---
+  - name: "Create a virtual environment"
+    command:
+      cmd: "python3 -m venv {{ app_venv_path }}"
+      creates: "{{ app_venv_path }}"
